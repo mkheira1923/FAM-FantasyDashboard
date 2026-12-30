@@ -22,7 +22,8 @@ The dashboard is an interactive, mobile-friendly league history built from the v
 - season-by-season league history;
 - former-manager history;
 - weekly score archive;
-- true championship-bracket archive; and
+- connected championship-bracket archive with ESPN seeds, verified byes, winner paths, and the original game-card view;
+- championship seed distribution and year-by-year champion/runner-up seeds; and
 - historical draft search.
 
 ## Data architecture
@@ -88,3 +89,7 @@ Static files in this repository are then published through GitHub Pages.
 ## Disclaimer
 
 This is an unofficial private-league fan project. It is not affiliated with or endorsed by ESPN or The Walt Disney Company. ESPN data is accessed through unofficial/undocumented endpoints and is validated/preserved by the private project pipeline before presentation here.
+
+## Offline checks
+
+Run `node --test tests/playoff-insights.test.js` using Node.js 18 or later. The checks read the published payloads without any network access and verify historical title paths, known byes, safe fallback for missing/ambiguous results, reciprocal score rows, and career record calculations. They do not refresh ESPN, publish data, or send email.

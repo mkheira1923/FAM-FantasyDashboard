@@ -7,6 +7,7 @@ const fmt=n=>n==null||n===''?'—':Number(n).toLocaleString(undefined,{maximumFr
 const rec=(w,l,t=0)=>`${w??0}-${l??0}${Number(t||0)?`-${t}`:''}`;
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const n=(value,fallback=0)=>{const x=Number(value);return Number.isFinite(x)?x:fallback;};
+const rankValue=v=>v!=null&&v!==''&&Number.isInteger(Number(v))&&Number(v)>0?Number(v):null;
 
 function injectStyles(){
   if($('#standingsSortStyles')) return;
@@ -66,7 +67,7 @@ function standingsCompare(a,b){
   return winPct(b)-winPct(a)
     || n(b.wins_espn)-n(a.wins_espn)
     || n(b.points_for_espn)-n(a.points_for_espn)
-    || n(a.playoff_seed,99)-n(b.playoff_seed,99)
+    || (rankValue(a.playoff_seed)??99)-(rankValue(b.playoff_seed)??99)
     || String(a.manager||'').localeCompare(String(b.manager||''));
 }
 
@@ -106,7 +107,7 @@ function renderQuickStandings(D){
     const sorted=[...rows].sort(compare);
     const cols=[['standings','W-L'],['pf','PF'],['pa','PA']];
     root.innerHTML=`<div class="quick-standings-scroll"><table class="quick-standings-table"><thead><tr><th>#</th><th>Manager</th>${cols.map(([key,label])=>{const active=state.key===key;return `<th aria-sort="${active?(state.dir==='asc'?'ascending':'descending'):'none'}"><button type="button" class="quick-sort${active?' active':''}" data-sort="${key}" aria-label="Sort current standings by ${label}">${label}<span class="sort-arrow">${sortArrow(active,state.dir)}</span></button></th>`;}).join('')}</tr></thead><tbody>${sorted.map(s=>`<tr><td class="qs-rank">${rankByManager.get(s.manager)||'—'}</td><td class="qs-team"><strong>${esc(s.manager)}</strong><small>${esc(s.team_name||'')}</small></td><td class="qs-record">${rec(s.wins_espn,s.losses_espn,s.ties_espn)}</td><td class="qs-stat">${fmt(s.points_for_espn)}</td><td class="qs-stat">${fmt(s.points_against_espn)}</td></tr>`).join('')}</tbody></table></div>`;
-    note.textContent='Current regular-season standings. Tap W-L, PF or PA to sort; the # column always shows the actual standings position.';
+    note.textContent='Current regular-season standings. Tap W-L, PF or PA to sort; the # column shows the position by record, wins and points for (not an official ESPN tiebreaker or seed).';
     $$('.quick-sort',root).forEach(btn=>btn.addEventListener('click',()=>{
       const key=btn.dataset.sort;
       if(state.key===key) state.dir=state.dir==='asc'?'desc':'asc';
@@ -159,6 +160,11 @@ function enhanceSeasonTable(D){
     const champion=(D.championships||[]).find(x=>x.season===year);
     const rows=(D.managerSeasons||[]).filter(x=>x.season===year);
     rows.sort((a,b)=>{
+      const field={finish:'final_finish',seed:'playoff_seed',draft:'draft_day_power_rank'}[state.key];
+      if(field){
+        const av=rankValue(a[field]),bv=rankValue(b[field]);
+        if(av===null||bv===null){if(av!==bv)return av===null?1:-1;return fallback(a,b);}
+      }
       const base=valueCompare(a,b,state.key);
       if(base) return state.dir==='asc'?base:-base;
       return fallback(a,b);
