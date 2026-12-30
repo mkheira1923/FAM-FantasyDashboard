@@ -128,32 +128,64 @@ function seedHistory(D){
   panel.innerHTML=`<div class="fam-seed-head"><div><h3>Championships by playoff seed</h3><p>Completed seasons only • ${known} of ${titles.length} champions have a recorded ESPN seed.</p></div><div class="fam-seed-stat"><small>#1 seed championships</small><strong>${top} / ${known} <span>(${share(top)})</span></strong></div></div><div class="fam-seed-layout"><div class="fam-seed-bars" aria-label="Championship count by seed">${allSeeds.map(s=>{const v=tally.get(s)||0;return `<div class="fam-seed-bar"><span>#${s}</span><div class="fam-seed-track"><div style="width:${known?v/known*100:0}%"></div></div><strong>${v}</strong><small>${share(v)}</small></div>`;}).join('')}<p class="fam-bracket-note">Percentages are each seed’s share of known championship wins, not the probability of winning in a future season.</p></div><div class="fam-seed-table" tabindex="0" aria-label="Champion and runner-up seeds by season"><table><thead><tr><th>Year</th><th>Champion</th><th>Runner-up</th></tr></thead><tbody>${titles.map(c=>`<tr><td>${c.season}</td><td>${esc(c.champion)} <span class="fam-seed">${c.seed?'#'+c.seed:'—'}</span></td><td>${esc(c.runner||'—')} <span class="fam-seed">${c.runnerSeed?'#'+c.runnerSeed:'—'}</span></td></tr>`).join('')}</tbody></table></div></div>`;
   target.after(panel);
 }
-function clarifyWeek(D){
-  const games=(D.playoffGames||[]).filter(g=>g.season===D.meta.currentSeason);
-  if(!games.length)return;
+/* ESPN's season-complete flag is authoritative; the configured regular
+   season cutoff detects playoffs even before the first result is archived. */
+function seasonPhase(D){
+  const year=Number(D.meta?.currentSeason);
+  const status=(D.timeline||[]).find(r=>Number(r.season)===year);
+  if(status?.season_complete===true)return 'offseason';
+  const cutoff=Number(D.meta?.regularSeasonMatchupCount),period=Number(status?.current_matchup_period);
+  if((Number.isInteger(cutoff)&&cutoff>0&&Number.isInteger(period)&&period>cutoff)||
+     D.meta?.regularSeasonComplete===true||
+     (D.playoffGames||[]).some(g=>g.season===year&&g.tier==='CHAMPIONSHIP_PLAYOFF'))return 'playoffs';
+  return 'regular';
+}
+function latestTitleGames(D,year){
+  const games=(D.playoffGames||[]).filter(g=>g.season===year&&g.tier==='CHAMPIONSHIP_PLAYOFF');
+  if(!games.length)return {period:null,games:[]};
   const period=Math.max(...games.map(g=>g.matchup_period));
-  const latest=games.filter(g=>g.matchup_period===period);
+  return {period,games:games.filter(g=>g.matchup_period===period)};
+}
+function prioritizeSeason(D){
+  const phase=seasonPhase(D),main=$('main'),week=$('#week'),playoffs=$('#playoffs'),champions=$('#champions');
+  if(!main||!week||!playoffs||!champions)return;
+  main.dataset.seasonPhase=phase;
+  const first=phase==='regular'?week:playoffs;
+  main.prepend(first);
+  document.querySelectorAll('header a[href="#home"]').forEach(a=>a.setAttribute('href','#'+first.id));
+  if(phase==='regular')return;
+  const latestCompleted=(D.championships||[]).filter(c=>c.champion).reduce((year,c)=>Math.max(year,c.season),0);
+  const year=phase==='offseason'?(latestCompleted||D.meta.currentSeason):D.meta.currentSeason;
+  // Preserve the historical selector and cards, including a season with no results yet.
+  const select=$('#playoffSeason');
+  if(select&&!Array.from(select.options).some(o=>Number(o.value)===year)){
+    select.prepend(new Option(String(year),String(year)));
+  }
+  if(select){select.value=String(year);select.dispatchEvent(new Event('change',{bubbles:true}));}
+  if(phase==='offseason')playoffs.after(champions);
+  else playoffs.after(week);
+  const heading=$('#playoffs .section-heading h2');
+  if(heading)heading.textContent=phase==='playoffs'?'Current Playoffs & Championship Bracket':'Latest Championship & Playoff Archive';
   const title=$('#weekTitle'),badge=$('#weekBadge'),sub=$('#weekSubtitle'),head=$('#week .week-card-head h3');
   if(title)title.textContent=title.textContent.replace('Results & Standings','Regular-Season Results & Standings');
   if(badge)badge.textContent=badge.textContent.replace(' final',' regular season');
   if(head)head.textContent='Latest regular-season matchups';
   if(sub)sub.textContent='The regular-season scoreboard and standings are preserved below. Follow the title-playoff results in the championship bracket.';
-  const root=$('#weekHub');
-  if(!root||$('#famPostseasonStatus'))return;
   const panel=document.createElement('div');panel.id='famPostseasonStatus';panel.className='fam-postseason-status';
-  panel.innerHTML=`<div><strong>Latest recorded title playoffs • Period ${period}</strong><p>${latest.map(g=>`${esc(g.home_manager)} ${fmt(g.home_score)} – ${fmt(g.away_score)} ${esc(g.away_manager)}`).join(' · ')}</p></div><a class="btn small ghost" href="#playoffs">View championship bracket →</a>`;
-  $('a',panel).addEventListener('click',()=>{const s=$('#playoffSeason');if(s&&[...s.options].some(o=>Number(o.value)===D.meta.currentSeason)){s.value=String(D.meta.currentSeason);s.dispatchEvent(new Event('change',{bubbles:true}));}});
-  root.after(panel);
+  const {period,games}=latestTitleGames(D,year);
+  const champ=(D.championships||[]).find(c=>c.season===year&&c.champion);
+  panel.innerHTML=`<div><strong>${year} ${phase==='offseason'?'completed championship':'latest recorded title playoffs'}${period?' • Period '+period:''}</strong>${champ?`<p>Champion: ${esc(champ.champion)} ${seedLabel(D,year,champ.champion)}</p>`:''}<div class="fam-latest-games">${games.length?games.map(g=>`<div class="fam-latest-game">${team(D,year,g.home_manager,g.home_score,g.winner===g.home_manager)}${team(D,year,g.away_manager,g.away_score,g.winner===g.away_manager)}</div>`).join(''):'<p>No completed title-playoff results have been archived for this season yet.</p>'}</div></div>`;
+  $('#playoffs .section-heading')?.after(panel);
 }
 function boot(){
   let tries=0;
   const timer=setInterval(()=>{
     const D=window.FAM_PUBLIC_DATA;
-    if(D&&$('#playoffSeason')?.options.length&&$('#champTimeline')?.children.length){
-      clearInterval(timer);addPlayoffViews(D);seedHistory(D);clarifyWeek(D);
+    if(D&&$('#playoffSeason')&&$('#weekTitle')?.textContent!=='Weekly Hub'&&$('#champTimeline')?.children.length){
+      clearInterval(timer);addPlayoffViews(D);seedHistory(D);prioritizeSeason(D);
     }else if(++tries>200)clearInterval(timer);
   },50);
 }
-if(typeof module==='object'&&module.exports){module.exports={buildBracket,seasonSeed};return;}
+if(typeof module==='object'&&module.exports){module.exports={buildBracket,seasonSeed,seasonPhase,latestTitleGames};return;}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

@@ -49,3 +49,10 @@
 .fam-postseason-status{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .fam-postseason-status strong{color:var(--gold);font-size:14px}
 @media(max-width:700px){.fam-bracket-panel,.fam-seed-panel,.fam-postseason-status{padding:12px}.fam-seed-layout{grid-template-columns:1fr}.fam-bracket-grid{--fam-gap:30px}.fam-bracket-toolbar{justify-content:flex-start}.fam-bracket-scroll{margin-right:-6px}}
+
+/* The first section follows the verified season phase, without hiding archives. */
+main[data-season-phase] > :first-child {padding-top:32px}
+.fam-postseason-status>div{width:100%}
+.fam-latest-games{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:10px;margin-top:10px}
+.fam-latest-game{background:#10141b;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+@media(max-width:700px){main[data-season-phase] > :first-child{padding-top:20px}}

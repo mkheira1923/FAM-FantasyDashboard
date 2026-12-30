@@ -5,7 +5,7 @@ const {readFileSync,readdirSync}=require('node:fs');
 const {join}=require('node:path');
 const {gunzipSync}=require('node:zlib');
 const vm=require('node:vm');
-const {buildBracket,seasonSeed}=require('../assets/playoff-insights.js');
+const {buildBracket,seasonSeed,seasonPhase,latestTitleGames}=require('../assets/playoff-insights.js');
 
 const dataDir=join(__dirname,'../data'),window={};
 for(const file of readdirSync(dataDir).filter(f=>f.endsWith('.payload.js'))){
@@ -77,4 +77,21 @@ test('career regular and competitive counts and win rates match the score archiv
     }
     assert.equal(m.championships,D.championships.filter(c=>c.champion===m.manager).length);
   }
+});
+
+test('season phase follows ESPN status rather than calendar dates',()=>{
+  const fixture=(period,complete=false,cutoff=14)=>({meta:{currentSeason:2026,regularSeasonMatchupCount:cutoff},timeline:[{season:2026,current_matchup_period:period,season_complete:complete}],playoffGames:[]});
+  assert.equal(seasonPhase(fixture(14)),'regular');
+  assert.equal(seasonPhase(fixture(15)),'playoffs');
+  assert.equal(seasonPhase(fixture(17,true)),'offseason');
+  assert.equal(seasonPhase(fixture(15,false,15)),'regular');
+  assert.equal(seasonPhase(fixture(1,false,null)),'regular');
+  assert.equal(seasonPhase(fixture(1,false,13)),'regular');
+  assert.equal(seasonPhase({...fixture(15,false,null),playoffGames:[{season:2026,tier:'CHAMPIONSHIP_PLAYOFF'}]}),'playoffs');
+});
+test('latest title scores exclude consolation and never fabricate a final',()=>{
+  const year=D.meta.currentSeason;
+  const actual=latestTitleGames(D,year);
+  assert.ok(actual.games.every(g=>g.matchup_period===actual.period&&g.tier==='CHAMPIONSHIP_PLAYOFF'));
+  assert.deepEqual(latestTitleGames({playoffGames:[]},year),{period:null,games:[]});
 });
