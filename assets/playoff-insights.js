@@ -146,13 +146,20 @@ function latestTitleGames(D,year){
   const period=Math.max(...games.map(g=>g.matchup_period));
   return {period,games:games.filter(g=>g.matchup_period===period)};
 }
+/* Leave the landing section, league stats, quick links and counting guide
+   in their original positions; only reorder the season-specific content. */
+function placeSeasonSections(phase,anchor,week,playoffs,champions){
+  const [first,second]=phase==='regular'?[week,playoffs]:[playoffs,week];
+  anchor.after(first);
+  first.after(second);
+  if(phase==='offseason')second.after(champions);
+}
 function prioritizeSeason(D){
   const phase=seasonPhase(D),main=$('main'),week=$('#week'),playoffs=$('#playoffs'),champions=$('#champions');
-  if(!main||!week||!playoffs||!champions)return;
+  const anchor=$('#countingGuide')||$('.quick-nav');
+  if(!main||!week||!playoffs||!champions||anchor?.parentElement!==main)return;
   main.dataset.seasonPhase=phase;
-  const first=phase==='regular'?week:playoffs;
-  main.prepend(first);
-  document.querySelectorAll('header a[href="#home"]').forEach(a=>a.setAttribute('href','#'+first.id));
+  placeSeasonSections(phase,anchor,week,playoffs,champions);
   if(phase==='regular')return;
   const latestCompleted=(D.championships||[]).filter(c=>c.champion).reduce((year,c)=>Math.max(year,c.season),0);
   const year=phase==='offseason'?(latestCompleted||D.meta.currentSeason):D.meta.currentSeason;
@@ -162,8 +169,6 @@ function prioritizeSeason(D){
     select.prepend(new Option(String(year),String(year)));
   }
   if(select){select.value=String(year);select.dispatchEvent(new Event('change',{bubbles:true}));}
-  if(phase==='offseason')playoffs.after(champions);
-  else playoffs.after(week);
   const heading=$('#playoffs .section-heading h2');
   if(heading)heading.textContent=phase==='playoffs'?'Current Playoffs & Championship Bracket':'Latest Championship & Playoff Archive';
   const title=$('#weekTitle'),badge=$('#weekBadge'),sub=$('#weekSubtitle'),head=$('#week .week-card-head h3');
@@ -186,6 +191,6 @@ function boot(){
     }else if(++tries>200)clearInterval(timer);
   },50);
 }
-if(typeof module==='object'&&module.exports){module.exports={buildBracket,seasonSeed,seasonPhase,latestTitleGames};return;}
+if(typeof module==='object'&&module.exports){module.exports={buildBracket,seasonSeed,seasonPhase,latestTitleGames,placeSeasonSections};return;}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

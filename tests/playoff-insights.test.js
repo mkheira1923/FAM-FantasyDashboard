@@ -5,7 +5,7 @@ const {readFileSync,readdirSync}=require('node:fs');
 const {join}=require('node:path');
 const {gunzipSync}=require('node:zlib');
 const vm=require('node:vm');
-const {buildBracket,seasonSeed,seasonPhase,latestTitleGames}=require('../assets/playoff-insights.js');
+const {buildBracket,seasonSeed,seasonPhase,latestTitleGames,placeSeasonSections}=require('../assets/playoff-insights.js');
 
 const dataDir=join(__dirname,'../data'),window={};
 for(const file of readdirSync(dataDir).filter(f=>f.endsWith('.payload.js'))){
@@ -94,4 +94,19 @@ test('latest title scores exclude consolation and never fabricate a final',()=>{
   const actual=latestTitleGames(D,year);
   assert.ok(actual.games.every(g=>g.matchup_period===actual.period&&g.tier==='CHAMPIONSHIP_PLAYOFF'));
   assert.deepEqual(latestTitleGames({playoffGames:[]},year),{period:null,games:[]});
+});
+
+test('landing introduction is always first, then the two season sections in the correct order',()=>{
+  const initial=['home','leagueStats','quick-nav','countingGuide','week','current','standings','champions','h2h','records','managers','history','scores','playoffs','draft'];
+  for(const phase of ['regular','playoffs','offseason']){
+    const order=initial.slice();
+    const node=id=>({id,after(item){order.splice(order.indexOf(item.id),1);order.splice(order.indexOf(id)+1,0,item.id);}});
+    placeSeasonSections(phase,node('countingGuide'),node('week'),node('playoffs'),node('champions'));
+    assert.deepEqual(order.slice(0,4),initial.slice(0,4));
+    assert.deepEqual(order.slice(4,6),phase==='regular'?['week','playoffs']:['playoffs','week']);
+    if(phase==='offseason')assert.equal(order[6],'champions');
+    assert.deepEqual(order.slice().sort(),initial.slice().sort());
+    assert.deepEqual(order.filter(x=>!['week','playoffs',...(phase==='offseason'?['champions']:[])].includes(x)),
+      initial.filter(x=>!['week','playoffs',...(phase==='offseason'?['champions']:[])].includes(x)));
+  }
 });
